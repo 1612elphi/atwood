@@ -26,7 +26,7 @@ Ampersand &amp;amp; stays and &amp;#42; too.
 
 [escaped url](http://example.com/a\\b?x=1&amp;y=2)
 
-&#32;   leading spaces kept&#32;
+&#32;   leading and trailing spaces trimmed&#32;
 
 Line one\
 \=\=\=

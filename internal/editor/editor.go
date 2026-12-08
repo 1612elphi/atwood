@@ -713,7 +713,7 @@ func (m *Model) Copy() string {
 		}
 		ps = append(ps, &doc.Para{Style: p.Style, Runs: slice(p.Runs, lo, hi)})
 	}
-	return strings.TrimSuffix(string(doc.Write(&doc.Doc{Paras: ps})), "\n")
+	return strings.TrimSuffix(string(doc.WriteFragment(&doc.Doc{Paras: ps})), "\n")
 }
 
 // Cut deletes the selection and returns it as Markdown.

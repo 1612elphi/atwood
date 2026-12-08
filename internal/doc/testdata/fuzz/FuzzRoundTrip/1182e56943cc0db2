@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('h')
+uint16(4247)
+string("0")
+string("0")
+string("0")
+string("<0@0>")

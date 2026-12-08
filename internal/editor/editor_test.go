@@ -321,7 +321,7 @@ func TestUndoGrouping(t *testing.T) {
 	m, c := newM(t, "", 40, 10)
 	typ(m, "hello world")
 	m.Undo()
-	check(t, m, "hello&#32;\n")
+	check(t, m, "hello\n")
 	m.Undo()
 	check(t, m, "")
 	if m.Undo() {
@@ -347,7 +347,7 @@ func TestRedo(t *testing.T) {
 	if m.Version() == v {
 		t.Fatal("undo did not bump version")
 	}
-	check(t, m, "one&#32;\n")
+	check(t, m, "one\n")
 	press(m, "ctrl+shift+z")
 	check(t, m, "one two\n")
 	press(m, "ctrl+z", "ctrl+y")

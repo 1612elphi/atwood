@@ -26,7 +26,7 @@ Ampersand \&amp; stays and \&#42; too.
 
 [escaped url](http://example.com/a\\b?x=1&y=2)
 
-&#32;   leading spaces kept&#32;
+leading and trailing spaces trimmed
 
 Line one\
 \===
@@ -35,7 +35,7 @@ Line one\
 \---
 
 Line one\
-&#32;   indented
+indented
 
 # heading ending in hash \#
 

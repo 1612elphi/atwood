@@ -16,4 +16,4 @@ foo*bar*baz and foo**bar**baz
 
 *a **b***__c__ crosses spans
 
-*trailing space&#32;*&#97;fter and **&#32;leading** space
+*trailing space* after and  **leading** space

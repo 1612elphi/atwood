@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('\f')
+uint16(12816)
+string("0")
+string("0")
+string("0\x94")
+string("!")

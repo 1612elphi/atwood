@@ -8,26 +8,39 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-// Write serialises d as Markdown such that Parse(Write(d)) reproduces d.
-// Empty Plain paragraphs have no Markdown form and are dropped.
+// Write serialises d as Markdown such that Parse(Write(d)) equals
+// Normalise(d).
 func Write(d *Doc) []byte {
+	return write(d, false)
+}
+
+// WriteFragment serialises d like Write but keeps the spaces, tabs and line
+// breaks at the start and end of each paragraph, as character references,
+// so a copied selection pastes back with its edges intact.
+func WriteFragment(d *Doc) []byte {
+	return write(d, true)
+}
+
+func write(d *Doc, frag bool) []byte {
+	w := writer{frag: frag}
+	d = normalise(d, &w)
 	n := 0
 	for _, p := range d.Paras {
 		for _, r := range p.Runs {
 			n += len(r.Text)
 		}
 	}
-	w := writer{buf: make([]byte, 0, n+n/8+64)}
+	w.buf = make([]byte, 0, n+n/8+64)
 	var prev *Para
 	num := 0
 	marker := ""
 	for i, p := range d.Paras {
-		empty := isEmpty(p)
+		empty := len(p.Runs) == 0
 		if p.Style == Plain && empty {
 			continue
 		}
 		if prev != nil {
-			w.buf = append(w.buf, separator(prev.Style, p.Style)...)
+			w.buf = append(w.buf, separator(prev, p)...)
 		}
 		switch p.Style {
 		case Raw:
@@ -76,20 +89,11 @@ func Write(d *Doc) []byte {
 
 const indent = "                "
 
-func isEmpty(p *Para) bool {
-	for _, r := range p.Runs {
-		if r.Text != "" {
-			return false
-		}
-	}
-	return true
-}
-
-func separator(a, b Style) string {
+func separator(a, b *Para) string {
 	switch {
-	case a == b && (a == Bullet || a == Number):
+	case a.Style == b.Style && (a.Style == Bullet || a.Style == Number):
 		return "\n"
-	case a == Quote && b == Quote:
+	case a.Style == Quote && b.Style == Quote && len(a.Runs) > 0 && len(b.Runs) > 0:
 		return "\n>\n"
 	}
 	return "\n\n"
@@ -97,7 +101,7 @@ func separator(a, b Style) string {
 
 func nextOther(ps []*Para, i int) *Para {
 	for _, p := range ps[i+1:] {
-		if p.Style != ps[i].Style && !(p.Style == Plain && isEmpty(p)) {
+		if p.Style != ps[i].Style {
 			return p
 		}
 	}
@@ -168,10 +172,12 @@ type span struct {
 }
 
 // boundary holds the delimiters written before run k: closers mk[cs:ce],
-// then link syntax when syn, then openers mk[ce:oe].
+// then link syntax when syn, then openers mk[ce:oe]. closed and opened are
+// the attributes of those closers and openers.
 type boundary struct {
-	cs, ce, oe int
-	syn        bool
+	cs, ce, oe     int
+	syn            bool
+	closed, opened Attr
 }
 
 type writer struct {
@@ -182,6 +188,7 @@ type writer struct {
 	stack  []span
 	bd     []boundary
 	digits bool
+	frag   bool
 }
 
 // inline writes runs with emphasis spans nested where attributes nest.
@@ -210,7 +217,7 @@ func (w *writer) inline(runs []Run, heading bool, cont string) {
 	w.ff = resize(w.ff, n)
 	w.fl = resize(w.fl, n)
 	w.plan(runs)
-	w.flank(t, heading)
+	w.flank(t)
 
 	w.digits = false
 	for k, b := range w.bd {
@@ -265,10 +272,12 @@ func (w *writer) plan(runs []Run) {
 				}
 			}
 		}
+		var closed, opened Attr
 		for len(w.stack) > keep {
 			s := w.stack[len(w.stack)-1]
 			w.stack = w.stack[:len(w.stack)-1]
 			w.mk = appendMarks(w.mk, s.bit, s.c)
+			closed |= s.bit
 		}
 		ce := len(w.mk)
 		if k < n {
@@ -276,6 +285,7 @@ func (w *writer) plan(runs []Run) {
 			for _, s := range w.stack {
 				miss &^= s.bit
 			}
+			opened = miss
 			c := byte('*')
 			if ce > cs && w.mk[ce-1] == '*' && !syn {
 				c = '_'
@@ -301,7 +311,7 @@ func (w *writer) plan(runs []Run) {
 				w.mk = appendMarks(w.mk, miss, c)
 			}
 		}
-		w.bd = append(w.bd, boundary{cs, ce, len(w.mk), syn})
+		w.bd = append(w.bd, boundary{cs, ce, len(w.mk), syn, closed, opened})
 	}
 }
 
@@ -327,7 +337,7 @@ func appendMarks(b []byte, a Attr, c byte) []byte {
 // closer is right-flanking and every opener left-flanking, with the extra
 // '_' conditions. Forcing only turns classes into punctuation, so it
 // settles.
-func (w *writer) flank(t string, heading bool) {
+func (w *writer) flank(t string) {
 	n := len(w.bd) - 1
 	for changed := true; changed; {
 		changed = false
@@ -344,18 +354,10 @@ func (w *writer) flank(t string, heading bool) {
 			}
 			p, q := blank, blank
 			if k > 0 {
-				p = w.edge(t, k-1, w.lastStart(t, k-1), heading, false)
+				p = w.edge(t, k-1, w.lastStart(t, k-1), false)
 			}
 			if k < n {
-				q = w.edge(t, k, w.starts[k], heading, true)
-			}
-			if hasC && p == blank {
-				set(&w.fl[k-1])
-				p = punct
-			}
-			if hasO && (q == blank || t[w.starts[k]] == '\n') {
-				set(&w.ff[k])
-				q = punct
+				q = w.edge(t, k, w.starts[k], true)
 			}
 			if hasC && !hasO && !b.syn && q == other && (p == punct || w.mk[b.cs] == '_' || w.mk[b.cs] != w.mk[b.ce-1]) {
 				set(&w.ff[k])
@@ -383,10 +385,10 @@ func (w *writer) lastStart(t string, i int) int {
 
 // edge is the class CommonMark sees on one side of the written form of the
 // rune at t[g], which belongs to run i.
-func (w *writer) edge(t string, i, g int, heading, first bool) class {
-	r, size := utf8.DecodeRuneInString(t[g:])
+func (w *writer) edge(t string, i, g int, first bool) class {
+	r, _ := utf8.DecodeRuneInString(t[g:])
 	switch {
-	case (g == w.starts[i] && w.ff[i]) || (g == w.lastStart(t, i) && w.fl[i]) || mustRef(t, g, r, size, heading):
+	case (g == w.starts[i] && w.ff[i]) || (g == w.lastStart(t, i) && w.fl[i]) || mustRef(t, g, r):
 		return punct
 	case r == '\n' && first:
 		return punct
@@ -395,15 +397,15 @@ func (w *writer) edge(t string, i, g int, heading, first bool) class {
 }
 
 // mustRef reports runes that only survive parsing as character references:
-// whitespace the parser strips at line edges, controls, line breaks it
-// cannot express as a hard break, and a backslash that would hide the hard
-// break after it from goldmark.
-func mustRef(t string, g int, r rune, size int, heading bool) bool {
+// controls, whitespace at the ends of a fragment paragraph, and a backslash
+// that would hide the hard break after it from goldmark. Normalisation has
+// already removed the whitespace the parser would strip inside the text.
+func mustRef(t string, g int, r rune) bool {
 	switch r {
 	case '\n':
-		return heading || g+size == len(t)
+		return g+1 == len(t)
 	case ' ', '\t':
-		return g == 0 || t[g-1] == '\n' || g+size == len(t)
+		return g == 0 || g+1 == len(t)
 	case '\\':
 		return g+1 < len(t) && t[g+1] == '\n'
 	}
@@ -427,7 +429,7 @@ func (w *writer) char(t string, g int, c rune, size int, forced, heading bool, c
 		w.digits = false
 	}
 	switch {
-	case forced || mustRef(t, g, c, size, heading):
+	case forced || mustRef(t, g, c):
 		w.ref(c)
 		return
 	case c == '\n':
@@ -438,7 +440,6 @@ func (w *writer) char(t string, g int, c rune, size int, forced, heading bool, c
 	case escAlways[c],
 		bol && escLineStart[c],
 		afterDigits,
-		c == '<' && g+1 < len(t) && tagStart(t[g+1]),
 		c == '&' && refLike(t[g:]),
 		c == '#' && heading && g+size == len(t),
 		c == '!' && beforeLink:
@@ -447,14 +448,12 @@ func (w *writer) char(t string, g int, c rune, size int, forced, heading bool, c
 	w.buf = append(w.buf, t[g:g+size]...)
 }
 
+// '<' is always escaped: HTML tags, URI autolinks and email autolinks
+// (`<0@0>`) can all start with it.
 var (
-	escAlways    = [utf8.RuneSelf]bool{'\\': true, '*': true, '_': true, '`': true, '[': true, ']': true}
+	escAlways    = [utf8.RuneSelf]bool{'\\': true, '*': true, '_': true, '`': true, '[': true, ']': true, '<': true}
 	escLineStart = [utf8.RuneSelf]bool{'#': true, '>': true, '-': true, '+': true, '=': true, '~': true, '|': true, ':': true}
 )
-
-func tagStart(c byte) bool {
-	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '/' || c == '!' || c == '?'
-}
 
 // refLike reports whether s, starting with '&', looks like a character
 // reference; it errs towards true, which only costs a needless escape.
