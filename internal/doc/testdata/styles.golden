@@ -1,0 +1,36 @@
+# Chapter One
+
+Plain text with *italic* and *also italic*, **bold** and **also bold**. A soft break joins this line.
+
+## Second level
+
+### Third level
+
+# Setext One
+
+## Setext Two
+
+> A quote paragraph.
+>
+> A second quote paragraph continued lazily.
+>
+> A separate quote joins the group.
+
+- dash item
+- second *item*
+- star item
+- plus item
+
+1. starts at three
+2. second
+3. paren list
+
+* * *
+
+* * *
+
+* * *
+
+A [link](http://example.com) and a [*styled* link](http://example.com/x) here.
+
+Char refs: & © © © \&notanentity; AT&T.
