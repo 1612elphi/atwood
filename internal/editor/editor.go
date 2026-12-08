@@ -692,6 +692,13 @@ func restyle(p *doc.Para, st doc.Style) *doc.Para {
 // SelectAll selects the whole document.
 func (m *Model) SelectAll() { m.selectSpan(pos{}, m.end()) }
 
+// clip holds the last copied paragraphs; Markdown cannot carry their edge
+// whitespace, so pasting the same text back reuses them.
+var clip struct {
+	text  string
+	paras []*doc.Para
+}
+
 // Copy returns the selection as Markdown, or "" without a selection.
 func (m *Model) Copy() string {
 	s, e, ok := m.selRange()
@@ -713,7 +720,9 @@ func (m *Model) Copy() string {
 		}
 		ps = append(ps, &doc.Para{Style: p.Style, Runs: slice(p.Runs, lo, hi)})
 	}
-	return strings.TrimSuffix(string(doc.WriteFragment(&doc.Doc{Paras: ps})), "\n")
+	clip.text = strings.TrimSuffix(string(doc.Write(&doc.Doc{Paras: ps})), "\n")
+	clip.paras = ps
+	return clip.text
 }
 
 // Cut deletes the selection and returns it as Markdown.
@@ -735,7 +744,10 @@ func (m *Model) Paste(text string) {
 	s, e, _ := m.selRange()
 	frag := []*doc.Para{{Style: doc.Raw, Runs: []doc.Run{{Text: text}}}}
 	if m.paras[s.p].Style != doc.Raw {
-		frag = doc.Parse([]byte(text)).Paras
+		frag = clip.paras
+		if text != clip.text {
+			frag = doc.Parse([]byte(text)).Paras
+		}
 		if len(frag) == 0 {
 			return
 		}

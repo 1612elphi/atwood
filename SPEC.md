@@ -116,8 +116,7 @@ bold, italic and link runs moves outside the markers, whitespace at the
 start and end of each line is trimmed, a hard break at the end of a
 paragraph is dropped, and an empty Plain paragraph is dropped. Character
 references remain only where no plain form exists (control characters,
-emphasis touching a letter inside a word). Copy and cut use a fragment
-writer that keeps edge whitespace as references.
+emphasis touching a letter inside a word).
 
 ### Normalisation rule
 
@@ -256,9 +255,13 @@ scrolls. Clicks in the sidebar select and open files.
 ### Clipboard
 
 Copy and cut serialise the selection with the Markdown writer and send it
-via OSC 52, falling back to `pbcopy` or `wl-copy`/`xclip`. Paste (bracketed
-paste, `tea.PasteMsg`) parses the text as Markdown, so styles survive a
-copy and paste. Inside a Raw paragraph paste inserts the text unparsed.
+via OSC 52 and, when present, `pbcopy` or `wl-copy`/`xclip`. Ctrl+V reads
+the clipboard with `pbpaste` or `wl-paste`/`xclip -o`; Cmd+V arrives as a
+bracketed paste (`tea.PasteMsg`). Pasted text is parsed as Markdown, so
+styles survive a copy and paste. When the pasted text equals the last
+text copied in this session, the copied paragraphs are inserted as they
+were, including whitespace at their edges that Markdown drops. Inside a
+Raw paragraph paste inserts the text unparsed.
 
 ## Menus
 

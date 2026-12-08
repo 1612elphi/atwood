@@ -11,18 +11,7 @@ import (
 // Write serialises d as Markdown such that Parse(Write(d)) equals
 // Normalise(d).
 func Write(d *Doc) []byte {
-	return write(d, false)
-}
-
-// WriteFragment serialises d like Write but keeps the spaces, tabs and line
-// breaks at the start and end of each paragraph, as character references,
-// so a copied selection pastes back with its edges intact.
-func WriteFragment(d *Doc) []byte {
-	return write(d, true)
-}
-
-func write(d *Doc, frag bool) []byte {
-	w := writer{frag: frag}
+	var w writer
 	d = normalise(d, &w)
 	n := 0
 	for _, p := range d.Paras {
@@ -188,7 +177,6 @@ type writer struct {
 	stack  []span
 	bd     []boundary
 	digits bool
-	frag   bool
 }
 
 // inline writes runs with emphasis spans nested where attributes nest.
@@ -397,19 +385,13 @@ func (w *writer) edge(t string, i, g int, first bool) class {
 }
 
 // mustRef reports runes that only survive parsing as character references:
-// controls, whitespace at the ends of a fragment paragraph, and a backslash
-// that would hide the hard break after it from goldmark. Normalisation has
-// already removed the whitespace the parser would strip inside the text.
+// controls, and a backslash that would hide the hard break after it from
+// goldmark.
 func mustRef(t string, g int, r rune) bool {
-	switch r {
-	case '\n':
-		return g+1 == len(t)
-	case ' ', '\t':
-		return g == 0 || g+1 == len(t)
-	case '\\':
+	if r == '\\' {
 		return g+1 < len(t) && t[g+1] == '\n'
 	}
-	return r < 0x20
+	return r < 0x20 && r != '\n' && r != '\t'
 }
 
 func (w *writer) ref(r rune) {

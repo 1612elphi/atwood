@@ -73,7 +73,7 @@ func endsSpace(s string) bool {
 // needsWork is the cheap test for rework; runs are normal and non-empty.
 func needsWork(runs []Run, heading bool, w *writer) bool {
 	first, last := runs[0].Text, runs[len(runs)-1].Text
-	if !w.frag && (isLineSpace(first[0]) || isLineSpace(last[len(last)-1]) || last[len(last)-1] == '\n') {
+	if isLineSpace(first[0]) || isLineSpace(last[len(last)-1]) || last[len(last)-1] == '\n' {
 		return true
 	}
 	for k, r := range runs {
@@ -129,7 +129,7 @@ func rework(runs []Run, heading bool, w *writer) []Run {
 			i += n
 		}
 	}
-	t, st = trimLines(t, st, heading, w.frag)
+	t, st = trimLines(t, st, heading)
 	trimLinks(t, st)
 	runs = runs[:0:0]
 	for i := 0; i < len(t); {
@@ -150,9 +150,8 @@ func rework(runs []Run, heading bool, w *writer) []Run {
 }
 
 // trimLines drops spaces and tabs at line edges and line breaks at the end;
-// in a heading, lines are joined with a space instead. A fragment keeps the
-// spaces, tabs and line breaks at its two ends.
-func trimLines(t []byte, st []style, heading, frag bool) ([]byte, []style) {
+// in a heading, lines are joined with a space instead.
+func trimLines(t []byte, st []style, heading bool) ([]byte, []style) {
 	ot := make([]byte, 0, len(t))
 	os := make([]style, 0, len(t))
 	for start := 0; ; {
@@ -164,10 +163,10 @@ func trimLines(t []byte, st []style, heading, frag bool) ([]byte, []style) {
 			end += start
 		}
 		lo, hi := start, end
-		for lo < hi && isLineSpace(t[lo]) && !(frag && start == 0) {
+		for lo < hi && isLineSpace(t[lo]) {
 			lo++
 		}
-		for hi > lo && isLineSpace(t[hi-1]) && !(frag && last) {
+		for hi > lo && isLineSpace(t[hi-1]) {
 			hi--
 		}
 		if start > 0 {
@@ -184,7 +183,7 @@ func trimLines(t []byte, st []style, heading, frag bool) ([]byte, []style) {
 		}
 		start = end + 1
 	}
-	for !frag && len(ot) > 0 && ot[len(ot)-1] == '\n' {
+	for len(ot) > 0 && ot[len(ot)-1] == '\n' {
 		ot, os = ot[:len(ot)-1], os[:len(os)-1]
 	}
 	return ot, os

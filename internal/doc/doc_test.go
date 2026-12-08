@@ -91,11 +91,6 @@ func checkRoundTrip(t *testing.T, name string, d *Doc) {
 	if again := Write(n); !bytes.Equal(again, md) {
 		t.Errorf("%s: Write(Normalise(d)) != Write(d)\nWrite(d):\n%s\nWrite(Normalise(d)):\n%s", name, md, again)
 	}
-	frag := WriteFragment(d)
-	fn := normalise(d, &writer{frag: true})
-	if got := Parse(frag); !reflect.DeepEqual(got, fn) {
-		t.Errorf("%s: fragment does not round-trip\nmarkdown:\n%s\nwant: %s\ngot:  %s", name, frag, dump(fn), dump(got))
-	}
 }
 
 func dump(d *Doc) string {
@@ -197,23 +192,6 @@ func TestWriteNormalForm(t *testing.T) {
 			}
 			checkRoundTrip(t, c.name, d)
 		})
-	}
-}
-
-func TestWriteFragmentKeepsEdges(t *testing.T) {
-	d := &Doc{Paras: []*Para{
-		para(Plain, Run{Text: " a "}, Run{Text: "b", Attr: Bold}, Run{Text: " c\n"}),
-		para(Bullet, Run{Text: "\titem "}),
-	}}
-	if got, want := string(Write(d)), "a **b** c\n\n- item\n"; got != want {
-		t.Errorf("Write = %q, want %q", got, want)
-	}
-	frag := WriteFragment(d)
-	if got, want := string(frag), "&#32;a **b** c&#10;\n\n- &#9;item&#32;\n"; got != want {
-		t.Errorf("WriteFragment = %q, want %q", got, want)
-	}
-	if got := Parse(frag); !reflect.DeepEqual(got, d) {
-		t.Errorf("fragment lost its edges: %s", dump(got))
 	}
 }
 
