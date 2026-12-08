@@ -602,7 +602,7 @@ func viewDocs() []string {
 
 func TestViewDimensions(t *testing.T) {
 	for _, src := range viewDocs() {
-		for _, o := range []Options{{Width: 30, Height: 12}, {Width: 7, Height: 5}, {Width: 30, Height: 12, Typewriter: true, Focus: true}, {Width: 1, Height: 3}} {
+		for _, o := range []Options{{Width: 30, Height: 12}, {Width: 7, Height: 5}, {Width: 30, Height: 12, Typewriter: true, Focus: true}, {Width: 1, Height: 3}, {Width: 23, Height: 6, Terminators: true}, {Width: 1, Height: 2, Terminators: true}, {Width: 30, Height: 4, Typewriter: true, Terminators: true}} {
 			m := New(doc.Parse([]byte(src)), o)
 			m.SelectAll()
 			for range 3 {
@@ -638,7 +638,7 @@ func cellAt(line string, x int) string {
 
 func TestCursorPosMatchesView(t *testing.T) {
 	for _, src := range viewDocs()[:3] {
-		for _, o := range []Options{{Width: 30, Height: 8}, {Width: 30, Height: 8, Typewriter: true}, {Width: 12, Height: 4}} {
+		for _, o := range []Options{{Width: 30, Height: 8}, {Width: 30, Height: 8, Typewriter: true}, {Width: 12, Height: 4}, {Width: 30, Height: 8, Terminators: true}, {Width: 12, Height: 5, Typewriter: true, Terminators: true}} {
 			m := New(doc.Parse([]byte(src)), o)
 			for p := range m.paras {
 				t0 := m.text(p)
@@ -804,5 +804,125 @@ func BenchmarkKeystroke(b *testing.B) {
 	for b.Loop() {
 		m.Update(k)
 		_ = m.View()
+	}
+}
+
+func plainLines(m *Model) []string {
+	lines := strings.Split(m.View(), "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(ansi.Strip(l), " ")
+	}
+	return lines
+}
+
+func TestTerminatorRows(t *testing.T) {
+	m, _ := newM(t, "one\n\ntwo\n", 23, 10)
+	m.SetOptions(Options{Width: 23, Height: 10, Terminators: true})
+	raw := strings.Split(m.View(), "\n")
+	if !strings.HasPrefix(raw[0], "\x1b[2m") || !strings.HasPrefix(raw[7], "\x1b[2m") {
+		t.Fatalf("markers not faint: %q %q", raw[0], raw[7])
+	}
+	want := []string{
+		"₀         ₁         ₂",
+		"◥    ▾    ▼    ▾    ▼ ◤",
+		" " + strings.Repeat("▔", 21),
+		"one",
+		"",
+		"two",
+		" " + strings.Repeat("▁", 21),
+		"◿         △         △ ◺",
+		"",
+		"",
+	}
+	if got := plainLines(m); !reflect.DeepEqual(got, want) {
+		t.Fatalf("view\n%q\nwant\n%q", got, want)
+	}
+	if x, y := m.CursorPos(); x != 0 || y != 3 {
+		t.Fatalf("cursor (%d,%d)", x, y)
+	}
+
+	m.SetOptions(Options{Width: 21, Height: 10, Terminators: true})
+	got := plainLines(m)
+	if got[1] != "◥    ▾    ▼    ▾    ◤" || got[7] != "◿         △         ◺" {
+		t.Fatalf("right margin on a tick column: %q %q", got[1], got[7])
+	}
+	if got[0] != "₀         ₁         ₂" {
+		t.Fatalf("ruler %q", got[0])
+	}
+}
+
+func TestTerminatorsScroll(t *testing.T) {
+	m, _ := newM(t, strings.Repeat("para\n\n", 40), 20, 10)
+	top := []string{"₀         ₁", "◥    ▾    ▼    ▾   ◤", " " + strings.Repeat("▔", 18)}
+	bottom := []string{" " + strings.Repeat("▁", 18), "◿         △        ◺"}
+	m.SetOptions(Options{Width: 20, Height: 10})
+	m.View()
+	m.SetOptions(Options{Width: 20, Height: 10, Terminators: true})
+	if got := plainLines(m); !reflect.DeepEqual(got[:3], top) {
+		t.Fatalf("enabling at the top hides markers: %q", got[:3])
+	}
+
+	press(m, "ctrl+end")
+	got := plainLines(m)
+	if !reflect.DeepEqual(got[8:], bottom) || got[7] != "para" {
+		t.Fatalf("ctrl+end bottom:\n%q", got)
+	}
+	if x, y := m.CursorPos(); x != 4 || y != 7 {
+		t.Fatalf("cursor at end (%d,%d)", x, y)
+	}
+	m.Scroll(-1000)
+	if got := plainLines(m); !reflect.DeepEqual(got[:3], top) || got[3] != "para" {
+		t.Fatalf("wheel to top:\n%q", got)
+	}
+	m.Scroll(1000)
+	if got := plainLines(m); got[0] != "◿         △        ◺" {
+		t.Fatalf("wheel to end: %q", got[0])
+	}
+
+	press(m, "ctrl+home")
+	if got := plainLines(m); !reflect.DeepEqual(got[:3], top) {
+		t.Fatalf("ctrl+home:\n%q", got)
+	}
+	if _, y := m.CursorPos(); y != 3 {
+		t.Fatalf("ctrl+home cursor row %d", y)
+	}
+
+	m.SetCursor(3, 0)
+	m.Scroll(5)
+	press(m, "pgup")
+	checkCursor(t, m, 0, 0)
+	if got := plainLines(m); !reflect.DeepEqual(got[:3], top) {
+		t.Fatalf("pgup at top:\n%q", got)
+	}
+
+	m.SetOptions(Options{Width: 20, Height: 11, Typewriter: true, Terminators: true})
+	if got := plainLines(m); !reflect.DeepEqual(got[2:5], top) || got[5] != "para" {
+		t.Fatalf("typewriter top:\n%q", got)
+	}
+	m.SetOptions(Options{Width: 20, Height: 4, Typewriter: true, Terminators: true})
+	m.Scroll(-10)
+	if got := plainLines(m); !reflect.DeepEqual(got[:3], top) {
+		t.Fatalf("short typewriter wheel to top:\n%q", got)
+	}
+}
+
+func TestTerminatorClicks(t *testing.T) {
+	m, _ := newM(t, "hello world\n\nlast line here\n", 20, 10)
+	m.SetOptions(Options{Width: 20, Height: 10, Terminators: true})
+	m.View()
+	m.MouseDown(7, 1, 1)
+	m.MouseUp()
+	checkCursor(t, m, 0, 7)
+	if m.HasSelection() {
+		t.Fatal("click selected text")
+	}
+	m.MouseDown(5, 7, 1)
+	m.MouseUp()
+	checkCursor(t, m, 1, 5)
+	m.MouseDown(2, 6, 1)
+	m.MouseUp()
+	checkCursor(t, m, 1, 2)
+	if x, y := m.CursorPos(); x != 2 || y != 5 {
+		t.Fatalf("cursor (%d,%d)", x, y)
 	}
 }

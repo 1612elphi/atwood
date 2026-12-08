@@ -95,6 +95,7 @@ func init() {
 	sb, sbOn := cfgToggle(func(c *store.Config) *bool { return &c.StatusBar })
 	tw, twOn := cfgToggle(func(c *store.Config) *bool { return &c.Typewriter })
 	fm, fmOn := cfgToggle(func(c *store.Config) *bool { return &c.FocusMode })
+	tm, tmOn := cfgToggle(func(c *store.Config) *bool { return &c.Terminators })
 	menus = []menu{
 		{"File", []item{
 			{"New", "Ctrl+N", ed((*Model).newPrompt), nil},
@@ -117,6 +118,7 @@ func init() {
 			{"Status bar", "", sb, sbOn},
 			{"Typewriter", "", tw, twOn},
 			{"Focus mode", "", fm, fmOn},
+			{"Terminators", "", tm, tmOn},
 		}},
 		{"Settings", nil},
 	}
@@ -452,7 +454,7 @@ func (m *Model) dialogKey(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-var settingRows = []string{"Column width", "Typewriter", "Focus mode", "Em dash", "Status bar", "Autosave delay"}
+var settingRows = []string{"Column width", "Typewriter", "Focus mode", "Em dash", "Status bar", "Terminators", "Autosave delay"}
 
 func (m *Model) adjust(row, dir int) {
 	c := &m.cfg
@@ -468,6 +470,8 @@ func (m *Model) adjust(row, dir int) {
 	case 4:
 		c.StatusBar = !c.StatusBar
 	case 5:
+		c.Terminators = !c.Terminators
+	case 6:
 		c.AutosaveIdleMS = min(max(c.AutosaveIdleMS+500*dir, 200), 60000)
 	}
 	m.saveConfig()
@@ -492,6 +496,8 @@ func (m *Model) settingValue(row int) string {
 		return onOff(c.EmDash)
 	case 4:
 		return onOff(c.StatusBar)
+	case 5:
+		return onOff(c.Terminators)
 	}
 	return fmt.Sprintf("%d ms", c.AutosaveIdleMS)
 }

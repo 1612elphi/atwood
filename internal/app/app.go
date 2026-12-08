@@ -215,7 +215,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 
 func (m *Model) geom() (sideW, textX, col, edH int) {
 	if m.sidebar {
-		sideW = min(sideWidth, m.width)
+		sideW = max(min(sideWidth, m.width-1), 0)
 	}
 	avail := max(m.width-sideW, 1)
 	col = min(m.cfg.ColumnWidth, avail)
@@ -232,7 +232,7 @@ func (m *Model) geom() (sideW, textX, col, edH int) {
 
 func (m *Model) syncOpts() {
 	_, _, col, edH := m.geom()
-	o := editor.Options{Width: col, Height: edH, Typewriter: m.cfg.Typewriter, Focus: m.cfg.FocusMode, EmDash: m.cfg.EmDash}
+	o := editor.Options{Width: col, Height: edH, Typewriter: m.cfg.Typewriter, Focus: m.cfg.FocusMode, EmDash: m.cfg.EmDash, Terminators: m.cfg.Terminators}
 	if o != m.opt {
 		m.opt = o
 		m.cur().ed.SetOptions(o)

@@ -20,6 +20,7 @@ type Options struct {
 	Typewriter    bool
 	Focus         bool
 	EmDash        bool
+	Terminators   bool // page-edge markers above and below the document
 }
 
 type state struct {

@@ -18,6 +18,7 @@ type Config struct {
 	FocusMode      bool `toml:"focus_mode"`
 	EmDash         bool `toml:"em_dash"`
 	StatusBar      bool `toml:"status_bar"`
+	Terminators    bool `toml:"terminators"`
 	AutosaveIdleMS int  `toml:"autosave_idle_ms"`
 }
 

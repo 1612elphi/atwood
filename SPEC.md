@@ -163,6 +163,7 @@ when it differs from the writer's output.
 |Raw|faint, `▏` in the left margin, no wrapping changes to its content|
 |Selection|reverse video|
 |Focus mode|every paragraph except the cursor's paragraph faint|
+|Terminators|optional WordGrinder page-edge markers, faint: a subscript-digit ruler, `◥ ▾ ▼ ◤` ticks and a `▔` rule above the first line; a `▁` rule and `◿ △ ◺` ticks below the last line; they scroll with the text|
 
 Only SGR attributes (bold, italic, faint, underline, reverse) are used, with
 the terminal's default colours, so the terminal theme applies unchanged.
@@ -272,7 +273,7 @@ Esc opens the menu bar. Each item shows its shortcut.
 |File|New, Rename, Save, Quit|
 |Edit|Undo, Redo, Cut, Copy, Paste, Select all, Find|
 |Style|Bold, Italic, Link, Plain, Heading 1, Heading 2, Heading 3, Quote, Bullet, Numbered, Scene break|
-|View|Sidebar, Status bar, Typewriter, Focus mode|
+|View|Sidebar, Status bar, Typewriter, Focus mode, Terminators|
 |Settings|opens the settings dialog|
 
 Menu and button labels are one to three words. Every longer string
@@ -356,6 +357,7 @@ are written immediately.
 |`focus_mode`|bool|false|
 |`em_dash`|bool|true|
 |`status_bar`|bool|true|
+|`terminators`|bool|false|
 |`autosave_idle_ms`|int|2000|
 
 View menu toggles write through to the same keys.

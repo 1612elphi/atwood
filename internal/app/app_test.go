@@ -313,7 +313,7 @@ func checkView(t *testing.T, m *Model, name string) {
 
 func TestViewFits(t *testing.T) {
 	m, _ := setup(t, map[string]string{"a.md": strings.Repeat("word ", 400) + "\n"}, "a.md")
-	for _, sz := range [][2]int{{80, 24}, {30, 10}, {150, 40}} {
+	for _, sz := range [][2]int{{80, 24}, {30, 10}, {150, 40}, {20, 4}, {24, 4}} {
 		do(m, tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
 		checkView(t, m, "sidebar")
 		do(m, ctrl('\\'))
@@ -328,5 +328,35 @@ func TestViewFits(t *testing.T) {
 		do(m, press(tea.KeyEscape), ctrl('\\'), ctrl('p'))
 		checkView(t, m, "dialog")
 		do(m, press(tea.KeyEscape))
+	}
+}
+
+func TestTerminatorsToggle(t *testing.T) {
+	m, _ := setup(t, map[string]string{"a.md": strings.Repeat("word ", 400) + "\n"}, "a.md")
+	if strings.Contains(m.View().Content, "◥") {
+		t.Fatal("markers shown while off")
+	}
+	var toggle item
+	for _, mn := range menus {
+		for _, it := range mn.items {
+			if it.label == "Terminators" {
+				toggle = it
+			}
+		}
+	}
+	toggle.run(m)
+	do(m, tea.WindowSizeMsg{Width: 80, Height: 24})
+	if c, err := store.LoadConfig(); err != nil || !c.Terminators {
+		t.Fatalf("config not written: %+v %v", c, err)
+	}
+	if !strings.Contains(m.View().Content, "◥") {
+		t.Fatal("markers not shown")
+	}
+	for _, sz := range [][2]int{{80, 24}, {30, 10}, {150, 40}, {30, 5}} {
+		do(m, tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
+		checkView(t, m, "terminators top")
+		do(m, tea.KeyPressMsg{Code: tea.KeyEnd, Mod: tea.ModCtrl})
+		checkView(t, m, "terminators end")
+		do(m, tea.KeyPressMsg{Code: tea.KeyHome, Mod: tea.ModCtrl})
 	}
 }

@@ -117,7 +117,22 @@ func (m *Model) gap(i int) int {
 	return 1
 }
 
-func (m *Model) rows(i int) int { return m.gap(i) + len(m.lay(i).lines) }
+func (m *Model) rows(i int) int {
+	n := m.gap(i) + len(m.lay(i).lines)
+	if m.opt.Terminators && i == len(m.paras)-1 {
+		n += 2
+	}
+	return n
+}
+
+// head is the first row of the content: the top terminator rows sit at
+// negative offsets of paragraph 0.
+func (m *Model) head() int {
+	if m.opt.Terminators {
+		return -3
+	}
+	return 0
+}
 
 // move returns the row n rows after r (before, when negative). It stops at
 // the last row; above the first paragraph r.o goes negative.
@@ -200,9 +215,9 @@ func (m *Model) offsetAt(p, li, x int) int {
 
 func (m *Model) minTop() int {
 	if m.opt.Typewriter {
-		return -(m.opt.Height / 2)
+		return min(-(m.opt.Height / 2), m.head())
 	}
-	return 0
+	return m.head()
 }
 
 func (m *Model) scroll(n int) {
@@ -224,13 +239,20 @@ func (m *Model) fix() {
 		return
 	}
 	m.top = m.clampTop(m.top)
+	tail := 0
+	if m.opt.Terminators && c.p == len(m.paras)-1 && c.o == m.rows(c.p)-3 {
+		tail = min(2, h-1)
+	}
 	if c.less(m.top) {
 		m.top = c
-	} else if m.dist(m.top, c, h) >= h {
-		m.top = m.move(c, 1-h)
+	} else if m.dist(m.top, c, h)+tail >= h {
+		m.top = m.move(c, 1-h+tail)
 	}
 	if m.top.p == 0 {
-		m.top.o = max(m.top.o, 0)
+		m.top.o = max(m.top.o, m.head())
+		if m.top.o <= 0 && m.dist(pos{0, m.head()}, c, h) < h {
+			m.top.o = m.head()
+		}
 	}
 }
 
@@ -270,9 +292,9 @@ func (m *Model) posAt(x, y int) pos {
 	m.fix()
 	r := m.move(m.clampTop(m.top), y)
 	if r.o < 0 {
-		return pos{}
+		return pos{0, m.offsetAt(0, 0, x)}
 	}
-	li := max(r.o-m.gap(r.p), 0)
+	li := min(max(r.o-m.gap(r.p), 0), len(m.lay(r.p).lines)-1)
 	return pos{r.p, m.offsetAt(r.p, li, x)}
 }
 
@@ -373,13 +395,68 @@ func (m *Model) View() string {
 			b.WriteByte('\n')
 		}
 		l := liner{b: &b, w: w}
-		if r.p < len(m.paras) && r.o >= m.gap(r.p) {
-			m.renderLine(&l, r.p, r.o-m.gap(r.p), s, e, sel)
+		switch {
+		case r.p >= len(m.paras):
+		case r.o < 0:
+			if r.o >= -3 && m.opt.Terminators {
+				l.text(terminator(r.o+3, w), sFaint)
+			}
+		case r.o >= m.gap(r.p):
+			if li := r.o - m.gap(r.p); li < len(m.lay(r.p).lines) {
+				m.renderLine(&l, r.p, li, s, e, sel)
+			} else {
+				l.text(terminator(3+li-len(m.lay(r.p).lines), w), sFaint)
+			}
 		}
 		l.pad(w)
 		if r.o++; r.p < len(m.paras) && r.o >= m.rows(r.p) {
 			r = pos{r.p + 1, 0}
 		}
+	}
+	return b.String()
+}
+
+// terminator returns WordGrinder's page-edge marker row k of width w: rows
+// 0–2 sit above the document, 3–4 below it.
+func terminator(k, w int) string {
+	var b strings.Builder
+	for x := range w {
+		c := " "
+		switch k {
+		case 0:
+			if x%10 == 0 {
+				c = string(rune('₀' + x/10%10))
+			}
+		case 1:
+			switch {
+			case x == w-1:
+				c = "◤"
+			case x == 0:
+				c = "◥"
+			case x%10 == 0:
+				c = "▼"
+			case x%10 == 5:
+				c = "▾"
+			}
+		case 2:
+			if x > 0 && x < w-1 {
+				c = "▔"
+			}
+		case 3:
+			if x > 0 && x < w-1 {
+				c = "▁"
+			}
+		case 4:
+			switch {
+			case x == w-1:
+				c = "◺"
+			case x == 0:
+				c = "◿"
+			case x%10 == 0:
+				c = "△"
+			}
+		}
+		b.WriteString(c)
 	}
 	return b.String()
 }
