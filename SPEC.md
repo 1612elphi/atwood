@@ -105,10 +105,19 @@ written back unchanged.
 
 ### Writer escaping
 
-The writer escapes text so that `parse(write(doc)) == doc`: `\` and `*`
-and `_` everywhere, `[` and `]` inside link text, and line-start
-sequences that would change the block type (`#`, `>`, `-`, `+`, `* `,
-`1.`, `1)`, `---`, `===`, leading four spaces).
+The writer escapes text so that `parse(write(doc)) == normalise(doc)`:
+`\`, `*`, `_`, `[`, `]`, `` ` `` and `<` everywhere, `&` and `!` where
+they would start markup, and line-start sequences that would change the
+block type (`#`, `>`, `-`, `+`, `* `, `1.`, `1)`, `---`, `===`, leading
+four spaces).
+
+`normalise` is the form Markdown can express: whitespace at the edges of
+bold, italic and link runs moves outside the markers, whitespace at the
+start and end of each line is trimmed, a hard break at the end of a
+paragraph is dropped, and an empty Plain paragraph is dropped. Character
+references remain only where no plain form exists (control characters,
+emphasis touching a letter inside a word). Copy and cut use a fragment
+writer that keeps edge whitespace as references.
 
 ### Normalisation rule
 
