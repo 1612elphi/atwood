@@ -30,7 +30,7 @@ type Watcher struct {
 	out chan tea.Msg
 
 	mu     sync.Mutex
-	hashes map[string][sha256.Size]byte
+	hashes map[string][2][sha256.Size]byte
 
 	known map[string]bool // owned by run
 }
@@ -49,7 +49,7 @@ func Watch(dir string) (*Watcher, error) {
 		fw.Close()
 		return nil, err
 	}
-	w := &Watcher{dir: dir, fw: fw, out: make(chan tea.Msg), hashes: map[string][sha256.Size]byte{}, known: map[string]bool{}}
+	w := &Watcher{dir: dir, fw: fw, out: make(chan tea.Msg), hashes: map[string][2][sha256.Size]byte{}, known: map[string]bool{}}
 	for _, n := range names {
 		w.known[n] = true
 	}
@@ -66,11 +66,12 @@ func (w *Watcher) Next() tea.Cmd {
 // Close stops the watcher.
 func (w *Watcher) Close() error { return w.fw.Close() }
 
-// Wrote records data as atwood's last write to name (base name), so the
-// resulting events are not reported as external changes.
+// Wrote records data as atwood's write to name (base name), so the
+// resulting events are not reported as external changes. Call it before
+// writing; the previous write stays recorded until the next call.
 func (w *Watcher) Wrote(name string, data []byte) {
 	w.mu.Lock()
-	w.hashes[name] = sha256.Sum256(data)
+	w.hashes[name] = [2][sha256.Size]byte{sha256.Sum256(data), w.hashes[name][0]}
 	w.mu.Unlock()
 }
 
@@ -82,7 +83,11 @@ func (w *Watcher) selfWrite(name string) bool {
 		return false
 	}
 	data, err := os.ReadFile(filepath.Join(w.dir, name))
-	return err == nil && sha256.Sum256(data) == h
+	if err != nil {
+		return false
+	}
+	s := sha256.Sum256(data)
+	return s == h[0] || s == h[1]
 }
 
 func (w *Watcher) run() {

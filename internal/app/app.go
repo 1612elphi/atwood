@@ -149,13 +149,10 @@ func (m *Model) Flush() error {
 
 func writeDoc(w *store.Watcher, path string, d *doc.Doc) error {
 	data := doc.Write(d)
-	if err := store.WriteFile(path, data); err != nil {
-		return err
-	}
 	if w != nil {
 		w.Wrote(filepath.Base(path), data)
 	}
-	return nil
+	return store.WriteFile(path, data)
 }
 
 func (m *Model) Init() tea.Cmd { return tea.Batch(m.next(), m.relist()) }
@@ -503,11 +500,14 @@ func (m *Model) rename(old, input string) (string, tea.Cmd) {
 		return "name taken", nil
 	}
 	b := m.bufs[old]
-	// shortcut: refuses while a save of the file is in flight, as that save would recreate the old name; queue the rename if it ever bites.
+	// shortcut: refuses rename during save; queue it when needed.
 	if b != nil && b.saving {
 		return "saving", nil
 	}
 	if exists(old) {
+		if data, err := os.ReadFile(old); err == nil && m.w != nil {
+			m.w.Wrote(filepath.Base(path), data)
+		}
 		if err := os.Rename(old, path); err != nil {
 			return "rename failed", nil
 		}

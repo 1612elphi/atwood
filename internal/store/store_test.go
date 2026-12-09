@@ -369,3 +369,27 @@ func TestWriteFileNewHonoursUmask(t *testing.T) {
 		t.Errorf("mode %v, want 0600", fi.Mode().Perm())
 	}
 }
+
+func TestWatcherSelfWriteOrdering(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "a.md"), "one")
+	write(t, filepath.Join(dir, "b.md"), "one")
+	w, msgs := watch(t, dir)
+
+	w.Wrote("b.md", []byte("v1"))
+	if err := WriteFile(filepath.Join(dir, "b.md"), []byte("v1")); err != nil {
+		t.Fatal(err)
+	}
+	w.Wrote("b.md", []byte("v2"))
+	time.Sleep(3 * debounce)
+
+	data, _ := os.ReadFile(filepath.Join(dir, "a.md"))
+	w.Wrote("c.md", data)
+	if err := os.Rename(filepath.Join(dir, "a.md"), filepath.Join(dir, "c.md")); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, msgs, ListChangedMsg{})
+
+	write(t, filepath.Join(dir, "c.md"), "external")
+	expect(t, msgs, FileChangedMsg{"c.md"})
+}
