@@ -328,10 +328,7 @@ func (m *Model) quit() tea.Cmd {
 }
 
 func (m *Model) quitDialog() {
-	// ∑CG: quit dialog shown when saving failed while quitting
-	//   spec: ask whether to quit anyway although unsaved changes would be lost; max 60 chars; plain, calm
-	//   sample: "Saving failed. Quit and lose unsaved changes?"
-	q := "∑CG"
+	q := "Failed to save. Quit and lose changes?"
 	m.dlg = &dialog{kind: dlgChoice, title: q, opts: []string{"Quit", "Cancel"}, sel: 1, cancel: 1,
 		choose: func(m *Model, i int) tea.Cmd {
 			if i == 0 {
@@ -411,10 +408,7 @@ func (m *Model) changed(name string) tea.Cmd {
 	case !b.dirty():
 		m.reload(path)
 	default:
-		// ∑CG: dialog when the open file changed on disk while it has unsaved edits
-		//   spec: say the file %s (display name, no .md) changed on disk and ask which version to keep; max 60 chars; neutral
-		//   sample: "%s changed on disk. Keep your version or load the disk one?"
-		q := "∑CG"
+		q := "%s changed on disk. Keep buffer or reload file?"
 		b.conflict = true
 		m.dlg = &dialog{kind: dlgChoice, title: fmt.Sprintf(q, display(name)), opts: []string{"Keep mine", "Load disk"}, cancel: 0,
 			choose: func(m *Model, i int) tea.Cmd {
