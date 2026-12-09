@@ -36,8 +36,7 @@ func setup(t *testing.T, files map[string]string, open string) (*Model, string) 
 	return m, dir
 }
 
-// do sends msg and feeds back the messages its commands yield promptly;
-// blocking commands such as autosave ticks are dropped.
+// drops blocking commands
 func do(m *Model, msgs ...tea.Msg) []tea.Msg {
 	var seen []tea.Msg
 	for len(msgs) > 0 {
@@ -358,5 +357,38 @@ func TestTerminatorsToggle(t *testing.T) {
 		do(m, tea.KeyPressMsg{Code: tea.KeyEnd, Mod: tea.ModCtrl})
 		checkView(t, m, "terminators end")
 		do(m, tea.KeyPressMsg{Code: tea.KeyHome, Mod: tea.ModCtrl})
+	}
+}
+
+func TestSettingsEnterTogglesOnlyBooleans(t *testing.T) {
+	m, _ := setup(t, map[string]string{"a.md": "a\n"}, "a.md")
+	want := m.cfg
+	want.Terminators = true
+	m.dlg = &dialog{kind: dlgSettings, title: "Settings"}
+	for range len(settingRows) {
+		if settingRows[m.dlg.sel] == "Terminators" {
+			do(m, press(tea.KeyEnter))
+		}
+		do(m, press(tea.KeyDown))
+	}
+	do(m, press(tea.KeyUp), press(tea.KeyEnter))
+	if m.cfg != want {
+		t.Errorf("cfg %+v, want %+v", m.cfg, want)
+	}
+}
+
+func TestDeletedFileReappearsPrompts(t *testing.T) {
+	m, dir := setup(t, map[string]string{"a.md": "a\n"}, "a.md")
+	p := filepath.Join(dir, "a.md")
+	os.Remove(p)
+	do(m, store.ListChangedMsg{})
+	os.WriteFile(p, []byte("restored\n"), 0o644)
+	do(m, store.FileChangedMsg{Name: "a.md"}, store.ListChangedMsg{})
+	if m.dlg == nil {
+		t.Fatal("no conflict dialog")
+	}
+	do(m, autosaveMsg{m.gen})
+	if got := read(t, p); got != "restored\n" {
+		t.Errorf("autosave overwrote restored file: %q", got)
 	}
 }

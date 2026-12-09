@@ -34,7 +34,7 @@ type savedMsg struct {
 const (
 	sideWidth  = 24
 	maxUnsaved = 30 * time.Second
-	// gone is a saved version no editor reaches, so a deleted file stays dirty.
+	// deleted files stay dirty
 	gone = math.MaxUint64
 )
 
@@ -46,7 +46,7 @@ type buffer struct {
 	saving bool
 	again  bool
 	failed bool
-	// unresolved external change; autosave would overwrite the disk version
+	// autosave would clobber disk
 	conflict bool
 }
 
@@ -149,10 +149,13 @@ func (m *Model) Flush() error {
 
 func writeDoc(w *store.Watcher, path string, d *doc.Doc) error {
 	data := doc.Write(d)
+	if err := store.WriteFile(path, data); err != nil {
+		return err
+	}
 	if w != nil {
 		w.Wrote(filepath.Base(path), data)
 	}
-	return store.WriteFile(path, data)
+	return nil
 }
 
 func (m *Model) Init() tea.Cmd { return tea.Batch(m.next(), m.relist()) }

@@ -9,7 +9,7 @@ import (
 )
 
 // Write serialises d as Markdown such that Parse(Write(d)) equals
-// Normalise(d).
+// normalise(d).
 func Write(d *Doc) []byte {
 	var w writer
 	d = normalise(d, &w)
@@ -97,8 +97,7 @@ func nextOther(ps []*Para, i int) *Para {
 	return nil
 }
 
-// listMarker picks a marker that keeps the list from joining a list held in
-// a neighbouring Raw paragraph.
+// avoids merging raw lists
 func listMarker(style Style, before, after *Para) string {
 	if style == Bullet {
 		b, a := rawLead(before), rawLead(after)
@@ -127,7 +126,7 @@ func rawLead(p *Para) byte {
 }
 
 func orderedDelim(p *Para) byte {
-	if rawLead(p) < '0' || rawLead(p) > '9' {
+	if c := rawLead(p); c < '0' || c > '9' {
 		return 0
 	}
 	s := strings.TrimLeft(strings.TrimLeft(p.Text(), " \t"), "0123456789")
@@ -160,9 +159,7 @@ type span struct {
 	c   byte
 }
 
-// boundary holds the delimiters written before run k: closers mk[cs:ce],
-// then link syntax when syn, then openers mk[ce:oe]. closed and opened are
-// the attributes of those closers and openers.
+// closers, link syntax, openers
 type boundary struct {
 	cs, ce, oe     int
 	syn            bool
@@ -179,12 +176,7 @@ type writer struct {
 	digits bool
 }
 
-// inline writes runs with emphasis spans nested where attributes nest.
-// Openers right after a '*' closer use '_' so the two never form one
-// delimiter run, and text next to a delimiter is written as a character
-// reference when its class would stop the delimiter from opening or
-// closing. A both-flanking delimiter of one attribute cannot match an open
-// span of the other, because CommonMark's rule of three forbids lengths 1+2.
+// commonmark rule of three
 func (w *writer) inline(runs []Run, heading bool, cont string) {
 	n := len(runs)
 	t := runs[0].Text
@@ -241,9 +233,7 @@ func linkStarts(runs []Run, k int) bool {
 	return k < len(runs) && runs[k].Link != "" && (k == 0 || runs[k-1].Link != runs[k].Link)
 }
 
-// plan fills w.bd with the delimiters at every run boundary. Spans close at
-// link boundaries; when both attributes open together the longer-lasting
-// one goes outside.
+// spans close at links
 func (w *writer) plan(runs []Run) {
 	n := len(runs)
 	w.mk, w.stack, w.bd = w.mk[:0], w.stack[:0], w.bd[:0]
@@ -280,8 +270,7 @@ func (w *writer) plan(runs []Run) {
 			}
 			switch {
 			case miss == Italic|Bold:
-				// one '***' run is only safe when both spans also close together: an
-				// opener run of length 3 left open would let a later lone delimiter match it.
+				// '***' needs joint close
 				ei, eb := spanEnd(runs, k, Italic), spanEnd(runs, k, Bold)
 				outer, inner := Italic, Bold
 				if eb > ei {
@@ -289,7 +278,10 @@ func (w *writer) plan(runs []Run) {
 				}
 				ic := c
 				if ei != eb {
-					ic = '*' + '_' - c
+					ic = '_'
+					if c == '_' {
+						ic = '*'
+					}
 				}
 				w.stack = append(w.stack, span{outer, c}, span{inner, ic})
 				w.mk = appendMarks(w.mk, outer, c)
@@ -321,10 +313,7 @@ func appendMarks(b []byte, a Attr, c byte) []byte {
 	return b
 }
 
-// flank forces character references on text next to delimiters until every
-// closer is right-flanking and every opener left-flanking, with the extra
-// '_' conditions. Forcing only turns classes into punctuation, so it
-// settles.
+// settles: forcing only punctuates
 func (w *writer) flank(t string) {
 	n := len(w.bd) - 1
 	for changed := true; changed; {
@@ -371,8 +360,6 @@ func (w *writer) lastStart(t string, i int) int {
 	return w.starts[i+1] - size
 }
 
-// edge is the class CommonMark sees on one side of the written form of the
-// rune at t[g], which belongs to run i.
 func (w *writer) edge(t string, i, g int, first bool) class {
 	r, _ := utf8.DecodeRuneInString(t[g:])
 	switch {
@@ -384,9 +371,7 @@ func (w *writer) edge(t string, i, g int, first bool) class {
 	return runeClass(r)
 }
 
-// mustRef reports runes that only survive parsing as character references:
-// controls, and a backslash that would hide the hard break after it from
-// goldmark.
+// goldmark hides backslash breaks
 func mustRef(t string, g int, r rune) bool {
 	if r == '\\' {
 		return g+1 < len(t) && t[g+1] == '\n'
@@ -430,15 +415,13 @@ func (w *writer) char(t string, g int, c rune, size int, forced, heading bool, c
 	w.buf = append(w.buf, t[g:g+size]...)
 }
 
-// '<' is always escaped: HTML tags, URI autolinks and email autolinks
-// (`<0@0>`) can all start with it.
+// autolinks start with '<'
 var (
 	escAlways    = [utf8.RuneSelf]bool{'\\': true, '*': true, '_': true, '`': true, '[': true, ']': true, '<': true}
 	escLineStart = [utf8.RuneSelf]bool{'#': true, '>': true, '-': true, '+': true, '=': true, '~': true, '|': true, ':': true}
 )
 
-// refLike reports whether s, starting with '&', looks like a character
-// reference; it errs towards true, which only costs a needless escape.
+// false positives harmless
 func refLike(s string) bool {
 	j := 1
 	if j < len(s) && s[j] == '#' {

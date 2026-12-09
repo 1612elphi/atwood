@@ -3,6 +3,7 @@
 package editor
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -149,11 +150,10 @@ func prune[V any](cache map[*doc.Para]V, paras []*doc.Para) map[*doc.Para]V {
 	return out
 }
 
-// HasSelection reports whether a non-empty selection exists.
-func (m *Model) HasSelection() bool { return m.sel && m.anchor != m.cur }
+func (m *Model) hasSelection() bool { return m.sel && m.anchor != m.cur }
 
 func (m *Model) selRange() (s, e pos, ok bool) {
-	if !m.HasSelection() {
+	if !m.hasSelection() {
 		return m.cur, m.cur, false
 	}
 	s, e = m.anchor, m.cur
@@ -191,7 +191,7 @@ func (m *Model) clamp(c pos) pos {
 
 func (m *Model) moveTo(c pos, extend bool) {
 	if extend {
-		if !m.HasSelection() {
+		if !m.hasSelection() {
 			m.anchor = m.cur
 		}
 		m.sel = true
@@ -207,15 +207,11 @@ func (m *Model) moveTo(c pos, extend bool) {
 
 func (m *Model) resetIns() {
 	p := m.paras[m.cur.p]
-	o := m.cur.o - 1
-	if o < 0 {
-		o = 0
-	}
 	if p.Style == doc.Raw {
 		m.ins = 0
 		return
 	}
-	m.ins = runAt(p.Runs, o).Attr
+	m.ins = runAt(p.Runs, max(m.cur.o-1, 0)).Attr
 }
 
 func (m *Model) snapshot() state {
@@ -323,8 +319,17 @@ func (m *Model) motion(k string, extend bool) bool {
 	case "right":
 		t = m.next(c)
 	case "up", "down", "pgup", "pgdown":
-		n := map[string]int{"up": -1, "down": 1, "pgup": 1 - m.opt.Height, "pgdown": m.opt.Height - 1}[k]
-		if k[0] == 'p' {
+		var n int
+		switch k {
+		case "up":
+			n = -1
+		case "down":
+			n = 1
+		default:
+			n = m.opt.Height - 1
+			if k == "pgup" {
+				n = -n
+			}
 			if n == 0 {
 				n = 1
 			}
@@ -341,7 +346,7 @@ func (m *Model) motion(k string, extend bool) bool {
 		li := m.lay(c.p).lineOf(c.o)
 		x := -1
 		if k == "end" {
-			x = int(^uint(0) >> 1)
+			x = math.MaxInt
 		}
 		t = pos{c.p, m.offsetAt(c.p, li, x)}
 	case "ctrl+home":
@@ -442,7 +447,7 @@ var markers = map[string]doc.Style{
 
 func (m *Model) typeText(t string) {
 	now := m.now()
-	if m.HasSelection() || !m.typing || now.Sub(m.typedAt) >= time.Second || m.typedSpace && !isSpace(t) {
+	if m.hasSelection() || !m.typing || now.Sub(m.typedAt) >= time.Second || m.typedSpace && !isSpace(t) {
 		m.checkpoint()
 	}
 	m.put(t)
@@ -500,6 +505,17 @@ func (m *Model) enter() {
 			m.resetIns()
 			return
 		}
+		if s.o == 0 {
+			m.checkpoint()
+			if s.p == 0 && strings.HasPrefix(t, "---\n") {
+				m.splice(pos{0, len(t)}, pos{0, len(t)}, []*doc.Para{{Style: doc.Raw}, {Style: doc.Plain}})
+			} else {
+				m.splice(s, s, []*doc.Para{{Style: doc.Plain}, {Style: doc.Raw}})
+				m.cur, m.anchor = pos{s.p, 0}, pos{s.p, 0}
+			}
+			m.resetIns()
+			return
+		}
 		m.insert("\n")
 	case !sel && p.Style == doc.Plain && (t == "***" || t == "---" || t == "—-"):
 		m.checkpoint()
@@ -525,7 +541,7 @@ func (m *Model) enter() {
 func (m *Model) backspace() {
 	c := m.cur
 	switch {
-	case m.HasSelection():
+	case m.hasSelection():
 		s, e, _ := m.selRange()
 		m.checkpoint()
 		m.splice(s, e, nil)
@@ -556,7 +572,7 @@ func (m *Model) backspace() {
 func (m *Model) del() {
 	c := m.cur
 	switch {
-	case m.HasSelection():
+	case m.hasSelection():
 		m.backspace()
 		return
 	case m.paras[c.p].Style == doc.Break:
@@ -693,8 +709,7 @@ func restyle(p *doc.Para, st doc.Style) *doc.Para {
 // SelectAll selects the whole document.
 func (m *Model) SelectAll() { m.selectSpan(pos{}, m.end()) }
 
-// clip holds the last copied paragraphs; Markdown cannot carry their edge
-// whitespace, so pasting the same text back reuses them.
+// markdown loses edge whitespace
 var clip struct {
 	text  string
 	paras []*doc.Para
@@ -729,7 +744,7 @@ func (m *Model) Copy() string {
 // Cut deletes the selection and returns it as Markdown.
 func (m *Model) Cut() string {
 	t := m.Copy()
-	if m.HasSelection() {
+	if m.hasSelection() {
 		m.backspace()
 	}
 	return t

@@ -9,16 +9,7 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-// Normalise returns d as Write expresses it, so Parse(Write(d)) equals
-// Normalise(d). Whitespace at the edges of bold, italic and link spans moves
-// outside their markers; U+0000 and invalid UTF-8 become U+FFFD; spaces and tabs at line edges, hard breaks at the
-// end of a paragraph and empty Plain paragraphs are dropped; line breaks in
-// headings become spaces. Unchanged paragraphs keep their pointers.
-func Normalise(d *Doc) *Doc {
-	var w writer
-	return normalise(d, &w)
-}
-
+// Parse(Write(d)) equals normalise(d)
 func normalise(d *Doc, w *writer) *Doc {
 	out := make([]*Para, 0, len(d.Paras))
 	for _, p := range d.Paras {
@@ -70,7 +61,6 @@ func endsSpace(s string) bool {
 	return util.IsSpaceRune(r)
 }
 
-// needsWork is the cheap test for rework; runs are normal and non-empty.
 func needsWork(runs []Run, heading bool, w *writer) bool {
 	first, last := runs[0].Text, runs[len(runs)-1].Text
 	if isLineSpace(first[0]) || isLineSpace(last[len(last)-1]) || last[len(last)-1] == '\n' {
@@ -115,16 +105,14 @@ func rework(runs []Run, heading bool, w *writer) []Run {
 	for _, r := range runs {
 		for i := 0; i < len(r.Text); {
 			c, n := utf8.DecodeRuneInString(r.Text[i:])
-			// CommonMark reads U+0000 as U+FFFD, and goldmark misjudges flanking
-			// next to invalid UTF-8, so both become U+FFFD.
+			s := r.Text[i : i+n]
+			// commonmark NUL, goldmark flanking
 			if c == 0 || c == utf8.RuneError && n == 1 {
-				t = append(t, "\uFFFD"...)
-				st = append(st, style{r.Attr, r.Link}, style{r.Attr, r.Link}, style{r.Attr, r.Link})
-			} else {
-				t = append(t, r.Text[i:i+n]...)
-				for range n {
-					st = append(st, style{r.Attr, r.Link})
-				}
+				s = "\uFFFD"
+			}
+			t = append(t, s...)
+			for range len(s) {
+				st = append(st, style{r.Attr, r.Link})
 			}
 			i += n
 		}
@@ -149,8 +137,6 @@ func rework(runs []Run, heading bool, w *writer) []Run {
 	}
 }
 
-// trimLines drops spaces and tabs at line edges and line breaks at the end;
-// in a heading, lines are joined with a space instead.
 func trimLines(t []byte, st []style, heading bool) ([]byte, []style) {
 	ot := make([]byte, 0, len(t))
 	os := make([]style, 0, len(t))
@@ -189,7 +175,6 @@ func trimLines(t []byte, st []style, heading bool) ([]byte, []style) {
 	return ot, os
 }
 
-// trimLinks moves whitespace at the edges of each link out of the link.
 func trimLinks(t []byte, st []style) {
 	for i := 0; i < len(t); {
 		j := i + 1
@@ -222,8 +207,7 @@ func trimLinks(t []byte, st []style) {
 	}
 }
 
-// splitEdges takes the attributes of the delimiters the writer would put
-// next to whitespace off that whitespace.
+// moves delimiters off whitespace
 func splitEdges(runs []Run, w *writer) ([]Run, bool) {
 	w.plan(runs)
 	out := make([]Run, 0, len(runs)+2)

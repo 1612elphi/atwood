@@ -24,7 +24,7 @@ func run() error {
 	if len(os.Args) > 1 {
 		arg = os.Args[1]
 	}
-	// A broken config file aborts rather than being overwritten by the settings dialog.
+	// never overwrite broken config
 	cfg, err := store.LoadConfig()
 	if err != nil {
 		return err

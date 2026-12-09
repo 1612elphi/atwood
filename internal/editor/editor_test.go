@@ -182,7 +182,7 @@ func TestToggleAttrPartialSelection(t *testing.T) {
 	check(t, m, "pl**ain bold**\n")
 	m.ToggleAttr(doc.Bold)
 	check(t, m, "plain bo**ld**\n")
-	if !m.HasSelection() {
+	if !m.hasSelection() {
 		t.Fatal("selection lost")
 	}
 	m.Undo()
@@ -913,7 +913,7 @@ func TestTerminatorClicks(t *testing.T) {
 	m.MouseDown(7, 1, 1)
 	m.MouseUp()
 	checkCursor(t, m, 0, 7)
-	if m.HasSelection() {
+	if m.hasSelection() {
 		t.Fatal("click selected text")
 	}
 	m.MouseDown(5, 7, 1)
@@ -925,4 +925,33 @@ func TestTerminatorClicks(t *testing.T) {
 	if x, y := m.CursorPos(); x != 2 || y != 5 {
 		t.Fatalf("cursor (%d,%d)", x, y)
 	}
+}
+
+func TestJoinEmptyRawKeepsTailStyle(t *testing.T) {
+	m, _ := newM(t, "intro\n\n<!-- note -->\n\nShe said *never* and **left**.\n", 40, 10)
+	m.SetCursor(1, 0)
+	press(m, "shift+down", "shift+home", "delete")
+	check(t, m, "intro\n\nShe said *never* and **left**.\n")
+	m, _ = newM(t, "<!-- note -->\n\n*a*\n", 40, 10)
+	m.SetCursor(0, 0)
+	press(m, "shift+end", "delete", "delete")
+	check(t, m, "*a*\n")
+	m, _ = newM(t, "<!-- note -->\n", 40, 10)
+	press(m, "ctrl+a", "delete")
+	m.SetStyle(doc.Raw)
+	typ(m, "<b>")
+	check(t, m, "<b>\n")
+}
+
+func TestEnterAtRawStart(t *testing.T) {
+	m, _ := newM(t, "---\ntitle: Book\n---\n\nbody\n", 40, 10)
+	m.SetCursor(0, 0)
+	press(m, "enter")
+	typ(m, "x")
+	check(t, m, "---\ntitle: Book\n---\n\nx\n\nbody\n")
+	m, _ = newM(t, "a\n\n<!-- note -->\n", 40, 10)
+	m.SetCursor(1, 0)
+	press(m, "enter")
+	typ(m, "x")
+	check(t, m, "a\n\nx\n\n<!-- note -->\n")
 }

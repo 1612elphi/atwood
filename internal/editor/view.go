@@ -19,8 +19,7 @@ func (l *layout) lineOf(o int) int {
 	return max(sort.Search(len(l.lines), func(i int) bool { return l.lines[i].start > o })-1, 0)
 }
 
-// wrap breaks s into lines of at most w cells, after spaces where possible.
-// Spaces never wrap, so a line may overflow by trailing spaces.
+// trailing spaces may overflow
 func wrap(s string, w int) []line {
 	var lines []line
 	start, col, brk, brkCol := 0, 0, -1, 0
@@ -125,8 +124,7 @@ func (m *Model) rows(i int) int {
 	return n
 }
 
-// head is the first row of the content: the top terminator rows sit at
-// negative offsets of paragraph 0.
+// terminators at negative offsets
 func (m *Model) head() int {
 	if m.opt.Terminators {
 		return -3
@@ -134,8 +132,7 @@ func (m *Model) head() int {
 	return 0
 }
 
-// move returns the row n rows after r (before, when negative). It stops at
-// the last row; above the first paragraph r.o goes negative.
+// r.o negative above top
 func (m *Model) move(r pos, n int) pos {
 	for n > 0 {
 		rows := m.rows(r.p)
@@ -162,8 +159,7 @@ func (m *Model) move(r pos, n int) pos {
 	return r
 }
 
-// dist returns the number of rows from a down to b, at least limit+1 when
-// that is exceeded, and -1 when b is above a.
+// -1 when b above
 func (m *Model) dist(a, b pos, limit int) int {
 	if b.less(a) {
 		return -1
@@ -416,8 +412,7 @@ func (m *Model) View() string {
 	return b.String()
 }
 
-// terminator returns WordGrinder's page-edge marker row k of width w: rows
-// 0–2 sit above the document, 3–4 below it.
+// wordgrinder page-edge marker
 func terminator(k, w int) string {
 	var b strings.Builder
 	for x := range w {

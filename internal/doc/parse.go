@@ -12,7 +12,7 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-// tables are enabled only so they stay Raw instead of collapsing into a Plain paragraph.
+// tables stay raw
 var mdParser = goldmark.New(goldmark.WithExtensions(extension.Table)).Parser()
 
 // Parse reads Markdown into a Doc. It never fails: anything outside the
@@ -48,8 +48,7 @@ func rawPara(b []byte) *Para {
 	return &Para{Style: Raw, Runs: []Run{{Text: string(b)}}}
 }
 
-// frontMatter returns the end of the closing "---" line and the offset of
-// the byte after its newline, or 0, 0 when src has no front matter.
+// zeros without front matter
 func frontMatter(src []byte) (end, rest int) {
 	line, i := nextLine(src, 0)
 	if string(line) != "---" {
@@ -65,8 +64,6 @@ func frontMatter(src []byte) (end, rest int) {
 	return 0, 0
 }
 
-// nextLine returns the line at off without its line ending and the offset
-// of the following line.
 func nextLine(src []byte, off int) ([]byte, int) {
 	j := bytes.IndexByte(src[off:], '\n')
 	next := len(src)
@@ -228,8 +225,7 @@ func (b *inlineBuilder) walk(n ast.Node, a Attr, link string) bool {
 	return true
 }
 
-// decode resolves backslash escapes and character references in one pass,
-// as CommonMark does; the result may alias s.
+// may alias s
 func decode(s []byte) []byte {
 	i := bytes.IndexAny(s, "\\&")
 	if i < 0 {
@@ -255,8 +251,6 @@ func decode(s []byte) []byte {
 	return out
 }
 
-// charRef decodes a character reference at the start of s, returning the
-// bytes and the length consumed, or 0 when s does not start with one.
 func charRef(s []byte) ([]byte, int) {
 	semi := bytes.IndexByte(s[:min(len(s), 40)], ';')
 	if semi < 2 {

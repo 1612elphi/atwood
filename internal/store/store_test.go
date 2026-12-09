@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"syscall"
 	"testing"
 	"time"
 
@@ -136,7 +137,7 @@ func TestResolve(t *testing.T) {
 		{"file", filepath.Join(dir, "10-a.md"), st, dir, "10-a.md"},
 		{"new md", filepath.Join(dir, "new.md"), nil, dir, "new.md"},
 		{"relative", filepath.Join(dir, "x", "..", "new.md"), nil, dir, "new.md"},
-		{"empty folder", empty, nil, empty, Untitled},
+		{"empty folder", empty, nil, empty, untitled},
 	}
 	for _, c := range cases {
 		d, f, err := Resolve(c.arg, c.st)
@@ -155,7 +156,7 @@ func TestResolve(t *testing.T) {
 	}
 
 	for _, arg := range []string{filepath.Join(dir, "notes.txt"), filepath.Join(dir, "missing.txt")} {
-		if _, _, err := Resolve(arg, nil); !errors.Is(err, ErrNotMarkdown) {
+		if _, _, err := Resolve(arg, nil); !errors.Is(err, errNotMarkdown) {
 			t.Errorf("%s: err %v, want ErrNotMarkdown", arg, err)
 		}
 	}
@@ -291,11 +292,13 @@ func TestWatcher(t *testing.T) {
 	expect(t, msgs, FileChangedMsg{"a.md"})
 
 	write(t, filepath.Join(dir, "c.md"), "new")
+	expect(t, msgs, FileChangedMsg{"c.md"})
 	expect(t, msgs, ListChangedMsg{})
 
 	if err := os.Rename(filepath.Join(dir, "c.md"), filepath.Join(dir, "d.md")); err != nil {
 		t.Fatal(err)
 	}
+	expect(t, msgs, FileChangedMsg{"d.md"})
 	expect(t, msgs, ListChangedMsg{})
 
 	w.Close()
@@ -330,5 +333,39 @@ func TestWordCacheReuse(t *testing.T) {
 	os.Chtimes(p, mod.Add(time.Minute), mod.Add(time.Minute))
 	if got := count()["a.md"]; got != 7 {
 		t.Errorf("new mtime: got %d, want 7", got)
+	}
+}
+
+func TestWatcherReappearanceIsChange(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.md")
+	write(t, p, "one")
+	_, msgs := watch(t, dir)
+	os.Remove(p)
+	expect(t, msgs, ListChangedMsg{})
+	write(t, p, "two")
+	got := map[tea.Msg]bool{}
+	for range 2 {
+		select {
+		case m := <-msgs:
+			got[m] = true
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timeout, got %v", got)
+		}
+	}
+	if !got[FileChangedMsg{"a.md"}] || !got[ListChangedMsg{}] {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestWriteFileNewHonoursUmask(t *testing.T) {
+	old := syscall.Umask(0o077)
+	defer syscall.Umask(old)
+	p := filepath.Join(t.TempDir(), "a.md")
+	if err := WriteFile(p, []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Stat(p); fi.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v, want 0600", fi.Mode().Perm())
 	}
 }

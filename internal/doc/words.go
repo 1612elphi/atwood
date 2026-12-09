@@ -18,19 +18,25 @@ func Words(d *Doc) int {
 	return n
 }
 
-// CountWords counts the uniseg word segments of s that contain a letter or
-// digit.
+// CountWords counts the uniseg word segments of s that are words.
 func CountWords(s string) int {
 	n, state := 0, -1
 	var w string
 	for len(s) > 0 {
 		w, s, state = uniseg.FirstWordInString(s, state)
-		for _, r := range w {
-			if unicode.IsLetter(r) || unicode.IsDigit(r) {
-				n++
-				break
-			}
+		if IsWord(w) {
+			n++
 		}
 	}
 	return n
+}
+
+// IsWord reports whether the word segment w contains a letter or digit.
+func IsWord(w string) bool {
+	for _, r := range w {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return true
+		}
+	}
+	return false
 }

@@ -84,12 +84,12 @@ func TestRawBytesUnchanged(t *testing.T) {
 func checkRoundTrip(t *testing.T, name string, d *Doc) {
 	t.Helper()
 	md := Write(d)
-	n := Normalise(d)
+	n := normalise(d, new(writer))
 	if got := Parse(md); !reflect.DeepEqual(got, n) {
-		t.Errorf("%s: Parse(Write(d)) != Normalise(d)\nmarkdown:\n%s\nwant: %s\ngot:  %s", name, md, dump(n), dump(got))
+		t.Errorf("%s: Parse(Write(d)) != normalise(d)\nmarkdown:\n%s\nwant: %s\ngot:  %s", name, md, dump(n), dump(got))
 	}
 	if again := Write(n); !bytes.Equal(again, md) {
-		t.Errorf("%s: Write(Normalise(d)) != Write(d)\nWrite(d):\n%s\nWrite(Normalise(d)):\n%s", name, md, again)
+		t.Errorf("%s: Write(normalise(d)) != Write(d)\nWrite(d):\n%s\nWrite(normalise(d)):\n%s", name, md, again)
 	}
 }
 
@@ -198,7 +198,7 @@ func TestWriteNormalForm(t *testing.T) {
 func TestNormaliseKeepsUnchangedParas(t *testing.T) {
 	keep := para(Plain, Run{Text: "a "}, Run{Text: "b", Attr: Italic})
 	d := &Doc{Paras: []*Para{keep, para(Plain, Run{Text: "c "})}}
-	n := Normalise(d)
+	n := normalise(d, new(writer))
 	if n.Paras[0] != keep {
 		t.Error("normal paragraph was copied")
 	}
@@ -252,7 +252,7 @@ func randomDoc(r *rand.Rand) *Doc {
 		s := Style(r.IntN(int(Raw) + 1))
 		switch s {
 		case Raw:
-			// two adjacent Raw lists with one marker merge; the writer has no separator for them.
+			// writer cannot separate lists
 			if n := len(d.Paras); n == 0 || d.Paras[n-1].Style != Raw {
 				d.Paras = append(d.Paras, para(Raw, Run{Text: rawPool[r.IntN(len(rawPool))]}))
 			}

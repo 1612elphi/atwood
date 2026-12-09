@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,27 +16,28 @@ import (
 	"unicode/utf8"
 )
 
-// ErrNotMarkdown is returned by Resolve for a path that is not a .md file.
-var ErrNotMarkdown = errors.New("not markdown")
+var errNotMarkdown = errors.New("not markdown")
 
-// Untitled is the file name used for a folder with no .md files.
-const Untitled = "untitled.md"
+const untitled = "untitled.md"
 
 // WriteFile replaces path with data atomically: temp file in the same
-// directory, fsync, rename. The existing mode is kept (0644 for new files).
+// directory, fsync, rename. The existing mode is kept; new files get 0666 less umask.
 // On failure the original file is untouched.
 func WriteFile(path string, data []byte) (err error) {
 	if p, e := filepath.EvalSymlinks(path); e == nil {
 		path = p
 	}
-	mode := fs.FileMode(0o644)
-	if fi, e := os.Stat(path); e == nil {
-		mode = fi.Mode().Perm()
-	} else if !errors.Is(e, fs.ErrNotExist) {
-		return e
+	fi, err := os.Stat(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
 	dir := filepath.Dir(path)
-	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*.tmp")
+	var f *os.File
+	if fi != nil {
+		f, err = os.CreateTemp(dir, "."+filepath.Base(path)+".*.tmp")
+	} else {
+		f, err = os.OpenFile(filepath.Join(dir, fmt.Sprintf(".%s.%d.tmp", filepath.Base(path), rand.Uint64())), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o666)
+	}
 	if err != nil {
 		return err
 	}
@@ -49,8 +51,10 @@ func WriteFile(path string, data []byte) (err error) {
 	if _, err = f.Write(data); err != nil {
 		return err
 	}
-	if err = f.Chmod(mode); err != nil {
-		return err
+	if fi != nil {
+		if err = f.Chmod(fi.Mode().Perm()); err != nil {
+			return err
+		}
 	}
 	if err = f.Sync(); err != nil {
 		return err
@@ -94,8 +98,6 @@ func ListMarkdown(dir string) ([]string, error) {
 	return names, nil
 }
 
-// naturalCmp compares digit runs numerically and everything else
-// case-insensitively.
 func naturalCmp(a, b string) int {
 	for a != "" && b != "" {
 		if isDigit(a[0]) && isDigit(b[0]) {
@@ -147,12 +149,12 @@ func Resolve(arg string, st *State) (dir, file string, err error) {
 		dir = abs
 	case err == nil:
 		if !isMarkdown(filepath.Base(abs)) || !fi.Mode().IsRegular() {
-			return "", "", fmt.Errorf("%s: %w", abs, ErrNotMarkdown)
+			return "", "", fmt.Errorf("%s: %w", abs, errNotMarkdown)
 		}
 		return filepath.Dir(abs), abs, nil
 	case errors.Is(err, fs.ErrNotExist):
 		if !isMarkdown(filepath.Base(abs)) {
-			return "", "", fmt.Errorf("%s: %w", abs, ErrNotMarkdown)
+			return "", "", fmt.Errorf("%s: %w", abs, errNotMarkdown)
 		}
 		dir = filepath.Dir(abs)
 		if di, err := os.Stat(dir); err != nil {
@@ -176,5 +178,5 @@ func Resolve(arg string, st *State) (dir, file string, err error) {
 	if len(names) > 0 {
 		return dir, filepath.Join(dir, names[0]), nil
 	}
-	return dir, filepath.Join(dir, Untitled), nil
+	return dir, filepath.Join(dir, untitled), nil
 }

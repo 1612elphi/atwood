@@ -87,7 +87,7 @@ func linkSpan(rs []doc.Run, o int) (a, b int, url string) {
 	return starts[i], starts[j], url
 }
 
-// Control characters count as one cell because they render as a space.
+// controls render as space
 func cluster(s string, i int) (n, w int) {
 	c := s[i]
 	if c < 0x20 || c == 0x7f {
@@ -97,7 +97,7 @@ func cluster(s string, i int) (n, w int) {
 		return 1, 1
 	}
 	cl, _, _, _ := uniseg.FirstGraphemeClusterInString(s[i:], -1)
-	// ansi widths match what lipgloss and the Bubble Tea renderer assume.
+	// matches lipgloss widths
 	return len(cl), ansi.StringWidth(cl)
 }
 
@@ -138,22 +138,13 @@ func snap(s string, o int) int {
 	return i
 }
 
-func isWord(w string) bool {
-	for _, r := range w {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return true
-		}
-	}
-	return false
-}
-
 func wordRight(s string, o int) int {
 	i, state := 0, -1
 	for rest := s; len(rest) > 0; {
 		var w string
 		w, rest, state = uniseg.FirstWordInString(rest, state)
 		i += len(w)
-		if i > o && isWord(w) {
+		if i > o && doc.IsWord(w) {
 			return i
 		}
 	}
@@ -165,7 +156,7 @@ func wordLeft(s string, o int) int {
 	for rest := s; len(rest) > 0 && i < o; {
 		var w string
 		w, rest, state = uniseg.FirstWordInString(rest, state)
-		if isWord(w) {
+		if doc.IsWord(w) {
 			best = i
 		}
 		i += len(w)
@@ -192,8 +183,7 @@ type piece struct {
 	none  bool
 }
 
-// join merges y onto x. A Break never merges; an empty piece next to a Break
-// is dropped. gone reports that x is not in the result.
+// breaks never merge
 func join(x, y piece, fromX bool) (out []piece, gone bool) {
 	switch {
 	case x.none:
@@ -208,7 +198,7 @@ func join(x, y piece, fromX bool) (out []piece, gone bool) {
 		return []piece{x, y}, false
 	}
 	st := y.style
-	if fromX {
+	if fromX && (len(x.runs) > 0 || x.style != doc.Raw) {
 		st = x.style
 	}
 	runs := cat(x.runs, y.runs)
@@ -231,10 +221,7 @@ func joinLast(out []piece, y piece, fromX bool) ([]piece, bool) {
 	return append(out[:len(out)-1], j...), gone
 }
 
-// splice replaces [s, e) with frag. A single fragment paragraph merges into
-// the paragraph at s and keeps its style; otherwise the first fragment
-// paragraph merges with the head and the last with the tail. The cursor
-// lands at the end of the inserted content.
+// cursor ends after insertion
 func (m *Model) splice(s, e pos, frag []*doc.Para) {
 	ps, pe := m.paras[s.p], m.paras[e.p]
 	head := piece{style: ps.Style, runs: slice(ps.Runs, 0, s.o), none: ps.Style == doc.Break}
@@ -280,9 +267,8 @@ func (m *Model) removePara(i int) {
 	m.changed()
 }
 
-// mapRuns applies f to the selected runs of modelled paragraphs as one undo
-// entry; it reports whether anything changed.
-func (m *Model) mapRuns(s, e pos, f func(doc.Run) doc.Run) bool {
+// one undo entry
+func (m *Model) mapRuns(s, e pos, f func(doc.Run) doc.Run) {
 	type change struct {
 		i int
 		p *doc.Para
@@ -313,7 +299,7 @@ func (m *Model) mapRuns(s, e pos, f func(doc.Run) doc.Run) bool {
 		}
 	}
 	if len(chs) == 0 {
-		return false
+		return
 	}
 	m.checkpoint()
 	m.own()
@@ -321,7 +307,6 @@ func (m *Model) mapRuns(s, e pos, f func(doc.Run) doc.Run) bool {
 		m.paras[c.i] = c.p
 	}
 	m.changed()
-	return true
 }
 
 func foldEq(a, b rune) bool {
@@ -356,7 +341,6 @@ func prefixFold(s, q string) (int, bool) {
 	return n, true
 }
 
-// findFold returns the first match of q in s starting at or after from.
 func findFold(s, q string, from int) (int, int, bool) {
 	for i := from; i < len(s); i++ {
 		if !utf8.RuneStart(s[i]) {
@@ -369,7 +353,6 @@ func findFold(s, q string, from int) (int, int, bool) {
 	return 0, 0, false
 }
 
-// lastFold returns the last match of q in s starting before to.
 func lastFold(s, q string, to int) (int, int, bool) {
 	a, b, ok := 0, 0, false
 	for i := 0; i < len(s) && i < to; {

@@ -446,7 +446,7 @@ func (m *Model) dialogKey(msg tea.KeyPressMsg) tea.Cmd {
 		case "right", "+", "=":
 			m.adjust(d.sel, 1)
 		case "enter", "space":
-			if d.sel != 0 && d.sel != 5 {
+			if d.sel != 0 && d.sel != len(settingRows)-1 {
 				m.adjust(d.sel, 1)
 			}
 		}

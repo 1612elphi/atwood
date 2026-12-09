@@ -125,8 +125,7 @@ func (w *Watcher) run() {
 	}
 }
 
-// flush classifies by comparing existence before and after, since atomic
-// saves show up as remove+create on some platforms.
+// atomic saves: remove+create
 func (w *Watcher) flush(pending map[string]bool, queue []tea.Msg) []tea.Msg {
 	list := false
 	for name := range pending {
@@ -137,6 +136,9 @@ func (w *Watcher) flush(pending map[string]bool, queue []tea.Msg) []tea.Msg {
 			list = true
 			if now {
 				w.known[name] = true
+				if !w.selfWrite(name) {
+					queue = appendOnce(queue, FileChangedMsg{name})
+				}
 			} else {
 				delete(w.known, name)
 			}
